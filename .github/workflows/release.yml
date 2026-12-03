@@ -1,4 +1,4 @@
-name: Release
+name: Release Binaries
 
 on:
   push:
@@ -11,53 +11,66 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        target:
-          - { os: 'ubuntu', arch: 'x86_64', binary: 'zentra-linux-x64' }
-          - { os: 'ubuntu', arch: 'aarch64', binary: 'zentra-linux-arm64' }
-          - { os: 'windows', arch: 'x86_64', binary: 'zentra-win32-x64.exe' }
-          - { os: 'macos', arch: 'aarch64', binary: 'zentra-darwin-arm64' }
-          - { os: 'macos', arch: 'x86_64', binary: 'zentra-darwin-x64' }
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            asset: zentra-linux-x64
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            asset: zentra-linux-arm64
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            asset: zentra-win32-x64.exe
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            asset: zentra-darwin-arm64
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            asset: zentra-darwin-x64
 
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install dependencies
-        run: cargo update
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
 
-      - name: Build for target
+      - name: Install ARM64 cross-linker
+        if: matrix.target == 'aarch64-unknown-linux-gnu'
         run: |
-          if [[ matrix.target.os == 'ubuntu' ]]; then
-            if [[ matrix.target.arch == 'aarch64' ]]; then
-              sudo apt-get install -y gcc-aarch64-linux-gnu
-              export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
-            fi
-            cargo build --release --target x86_64-unknown-linux-gnu
-            cp target/x86_64-unknown-linux-gnu/release/zentra-cli ${{ matrix.target.binary }}
-          elif [[ matrix.target.os == 'windows' ]]; then
-            cargo build --release --target x86_64-pc-windows-msvc
-            cp target/x86_64-pc-windows-msvc/release/zentra-cli.exe ${{ matrix.target.binary }}
-          elif [[ matrix.target.os == 'macos' ]]; then
-            if [[ matrix.target.arch == 'aarch64' ]]; then
-              cargo build --release --target aarch64-apple-darwin
-              cp target/aarch64-apple-darwin/release/zentra-cli ${{ matrix.target.binary }}
-            else
-              cargo build --release --target x86_64-apple-darwin
-              cp target/x86_64-apple-darwin/release/zentra-cli ${{ matrix.target.binary }}
-            fi
-          fi
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
 
-      - name: Upload asset
+      - name: Build release binary
+        shell: bash
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: |
+          cargo build --release --target ${{ matrix.target }}
+          mkdir -p dist
+          BIN_SRC=$(find "target/${{ matrix.target }}/release" -maxdepth 1 -type f \( -name "zentra" -o -name "zentra-bin" -o -name "zentra.exe" -o -name "zentra-bin.exe" \) | head -n 1)
+          cp "$BIN_SRC" "dist/${{ matrix.asset }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.ref_name }}
-          name: Release ${{ github.ref_name }}
-          files: |
-            zentra-linux-x64
-            zentra-linux-arm64
-            zentra-win32-x64.exe
-            zentra-darwin-arm64
-            zentra-darwin-x64
-          token: ${{ github.token }}
+          files: artifacts/*
