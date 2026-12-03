@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target:
+          - { os: 'ubuntu', arch: 'x86_64', binary: 'zentra-linux-x64' }
+          - { os: 'ubuntu', arch: 'aarch64', binary: 'zentra-linux-arm64' }
+          - { os: 'windows', arch: 'x86_64', binary: 'zentra-win32-x64.exe' }
+          - { os: 'macos', arch: 'aarch64', binary: 'zentra-darwin-arm64' }
+          - { os: 'macos', arch: 'x86_64', binary: 'zentra-darwin-x64' }
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: cargo update
+
+      - name: Build for target
+        run: |
+          if [[ matrix.target.os == 'ubuntu' ]]; then
+            if [[ matrix.target.arch == 'aarch64' ]]; then
+              sudo apt-get install -y gcc-aarch64-linux-gnu
+              export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+            fi
+            cargo build --release --target x86_64-unknown-linux-gnu
+            cp target/x86_64-unknown-linux-gnu/release/zentra-cli ${{ matrix.target.binary }}
+          elif [[ matrix.target.os == 'windows' ]]; then
+            cargo build --release --target x86_64-pc-windows-msvc
+            cp target/x86_64-pc-windows-msvc/release/zentra-cli.exe ${{ matrix.target.binary }}
+          elif [[ matrix.target.os == 'macos' ]]; then
+            if [[ matrix.target.arch == 'aarch64' ]]; then
+              cargo build --release --target aarch64-apple-darwin
+              cp target/aarch64-apple-darwin/release/zentra-cli ${{ matrix.target.binary }}
+            else
+              cargo build --release --target x86_64-apple-darwin
+              cp target/x86_64-apple-darwin/release/zentra-cli ${{ matrix.target.binary }}
+            fi
+          fi
+
+      - name: Upload asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Release ${{ github.ref_name }}
+          files: |
+            zentra-linux-x64
+            zentra-linux-arm64
+            zentra-win32-x64.exe
+            zentra-darwin-arm64
+            zentra-darwin-x64
+          token: ${{ github.token }}

@@ -1,0 +1,23 @@
+{
+  "name": "@ranggazeedrn/zentra-cli",
+  "version": "0.1.0",
+  "description": "Zentra Vault CLI - Zero-Knowledge API Key & Secrets Manager",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ranggazeedrn-rgb/zentra-cli.git"
+  },
+  "bin": {
+    "zentra": "./bin/zentra.js"
+  },
+  "scripts": {
+    "postinstall": ""
+  },
+  "files": [
+    "bin/",
+    "README.md"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=14.0.0"
+  }
+}

@@ -1,0 +1,16 @@
+# Rust build artifacts
+target/
+
+# Distribution binary
+bin/zentra-bin*
+bin/zentra-bin.exe
+
+# Local configuration
+.zentra.json
+.env
+
+# Credentials (never commit!)
+.zentra/credentials.json
+
+# OS temporary build dir
+/tmp/zentra-cli-target/
